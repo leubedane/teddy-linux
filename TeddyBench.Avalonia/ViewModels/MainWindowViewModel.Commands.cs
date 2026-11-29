@@ -3,6 +3,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using TeddyBench.Avalonia.Services;
 using TeddyBench.Core;
 using TeddyBench.Core.Tracks;
 using TonieFile;
@@ -33,7 +34,7 @@ namespace TeddyBench.Avalonia.ViewModels
             ExportSelectedCommand.NotifyCanExecuteChanged();
             ReassignSelectedCommand.NotifyCanExecuteChanged();
             ToggleLiveCommand.NotifyCanExecuteChanged();
-            RenameCommand.NotifyCanExecuteChanged();
+            EditLabelCommand.NotifyCanExecuteChanged();
             RevealCommand.NotifyCanExecuteChanged();
             ReportSelectedCommand.NotifyCanExecuteChanged();
             PlayStopCommand.NotifyCanExecuteChanged();
@@ -195,7 +196,11 @@ namespace TeddyBench.Avalonia.ViewModels
 
         private Task CopyFile(string uid, string fileName)
         {
-            return RunCardOperation(card => card.CopyTonieFile(uid, fileName), showLog: false);
+            return RunCardOperation(card =>
+            {
+                string written = card.CopyTonieFile(uid, fileName);
+                RecordContentWritten(uid, TonieAudio.FromFile(written, false).Header.Hash);
+            }, showLog: false);
         }
 
         private Task EncodeFiles(string uid, string[] files, uint id)
@@ -204,6 +209,7 @@ namespace TeddyBench.Avalonia.ViewModels
             {
                 TonieAudio audio = CardContent.Encode(files, id, new LogEncodeCallback(this));
                 card.WriteTonieFile(uid, audio.FileContent);
+                RecordContentWritten(uid, audio.Header.Hash);
             }, showLog: true);
         }
 
@@ -404,7 +410,12 @@ namespace TeddyBench.Avalonia.ViewModels
 
             try
             {
-                switch (new CardContent(CurrentDirectory).Reassign(item.Entry, uid))
+                ReassignResult moved = new CardContent(CurrentDirectory).Reassign(item.Entry, uid);
+                if (moved != ReassignResult.Unchanged)
+                {
+                    MoveLabel(oldUid, uid);
+                }
+                switch (moved)
                 {
                     case ReassignResult.Unchanged:
                         return;
@@ -420,6 +431,18 @@ namespace TeddyBench.Avalonia.ViewModels
             }
 
             RefreshCardContent();
+        }
+
+        private void MoveLabel(string oldUid, string newUid)
+        {
+            try
+            {
+                Services.Labels?.Move(oldUid, newUid);
+            }
+            catch (Exception ex)
+            {
+                Logger.Log(Logger.eLogLevel.Error, "Failed to move the label of " + oldUid + " to " + newUid + ": " + ex.Message);
+            }
         }
 
         [RelayCommand(CanExecute = nameof(HasSelection))]
@@ -447,25 +470,101 @@ namespace TeddyBench.Avalonia.ViewModels
             }
         }
 
+        /// <summary>Name, image and notes of the selected Tonie's Tag (its Personal label).</summary>
         [RelayCommand(CanExecute = nameof(HasSingleSelection))]
-        private async Task Rename()
+        private async Task EditLabel()
         {
+            const string title = "Edit label";
             var item = SelectedItems[0];
             if (item.Entry.Hash == null)
             {
-                await Dialogs.ShowMessage("This file was not analyzed yet, please try again in a moment.", "Rename");
+                await Dialogs.ShowMessage("This file was not analyzed yet, please try again in a moment.", title);
+                return;
+            }
+            if (!item.Entry.OnCard)
+            {
+                await Dialogs.ShowMessage("Labels belong to a tag, but this is an exported file, not a tonie on the SD card.", title);
                 return;
             }
 
-            string current = Services.Database.GetCustomName(item.Entry.Hash) ?? item.Entry.Info?.Title ?? item.Text;
-            string name = await Dialogs.AskText("Rename", "Name for this tonie (stored in customTonies.json):", current);
-            if (string.IsNullOrWhiteSpace(name))
+            string uid = item.Entry.Uid;
+            string hash = item.Entry.Hash;
+            TonieLabels labels = Services.Labels;
+            TonieLabel label = labels.Get(uid);
+            bool hasLabel = label != null && label.HasContent;
+            string ownImage = labels.GetImagePath(label);
+
+            var request = new LabelEditRequest
+            {
+                Uid = uid,
+                Name = label?.Name,
+                NamePlaceholder = item.IsCustom ? "Unnamed Teddy" : item.Entry.Info?.Title,
+                Notes = label?.Notes,
+                ImagePath = ownImage,
+                CanRemove = hasLabel,
+                ContentChanged = hasLabel && label.Hash != hash
+            };
+
+            if (!hasLabel)
+            {
+                var same = labels.FindByHash(hash, uid).FirstOrDefault();
+                if (same.Value != null &&
+                    await Dialogs.AskYesNo("Tag " + same.Key + " holds the same content and is labelled '" + (same.Value.Name ?? "(no name)") + "'. Copy its label?", "Copy label"))
+                {
+                    request.Name = same.Value.Name;
+                    request.Notes = same.Value.Notes;
+                    request.ImagePath = labels.GetImagePath(same.Value);
+                }
+            }
+
+            LabelEditResult result = await Dialogs.EditLabel(request);
+            if (result == null)
             {
                 return;
             }
 
-            Services.Database.SetCustomName(item.Entry.Hash, name.Trim());
+            try
+            {
+                if (result.Remove)
+                {
+                    labels.Remove(uid);
+                }
+                else
+                {
+                    byte[] png = null;
+                    bool imageChanged = result.ImagePath != ownImage;
+                    if (imageChanged && result.ImagePath != null)
+                    {
+                        png = Covers.ToLabelPng(result.ImagePath);
+                        if (png == null)
+                        {
+                            await Dialogs.ShowMessage("'" + result.ImagePath + "' is not an image TeddyBench can read.", title, true);
+                            return;
+                        }
+                    }
+                    labels.Set(uid, hash, result.Name, result.Notes, png, clearImage: imageChanged && result.ImagePath == null);
+                }
+            }
+            catch (Exception ex)
+            {
+                await Dialogs.ShowMessage("Failed to save the label: " + ex.Message, title, true);
+                return;
+            }
+
             ResolveItem(item);
+        }
+
+        /// <summary>TeddyBench wrote new content to a Tag: its label stays and is marked as made for that content.</summary>
+        private void RecordContentWritten(string uid, byte[] hash)
+        {
+            try
+            {
+                Services.Labels?.ContentWritten(uid, BitConverter.ToString(hash).Replace("-", ""));
+            }
+            catch (Exception ex)
+            {
+                Logger.Log(Logger.eLogLevel.Error, "Failed to update the label of " + uid + ": " + ex.Message);
+            }
         }
 
         [RelayCommand(CanExecute = nameof(HasSingleSelection))]

@@ -108,7 +108,7 @@
         <ListBox x:Name="TonieList" ItemsSource="{Binding Items}" SelectedItems="{Binding SelectedItems}" SelectionMode="Multiple"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.KeyBindings>
-            <KeyBinding Gesture="F2" Command="{Binding RenameCommand}" />
+            <KeyBinding Gesture="F2" Command="{Binding EditLabelCommand}" />
             <KeyBinding Gesture="Delete" Command="{Binding DeleteSelectedCommand}" />
             <KeyBinding Gesture="Enter" Command="{Binding ReassignSelectedCommand}" />
           </ListBox.KeyBindings>
@@ -120,7 +120,7 @@
           <ListBox.ContextMenu>
             <ContextMenu>
               <MenuItem Header="Toggle live flag" Command="{Binding ToggleLiveCommand}" />
-              <MenuItem Header="Rename" InputGesture="F2" Command="{Binding RenameCommand}" />
+              <MenuItem Header="Edit label…" InputGesture="F2" Command="{Binding EditLabelCommand}" />
               <MenuItem Header="Delete" InputGesture="Delete" Command="{Binding DeleteSelectedCommand}" />
               <MenuItem Header="Assign new UID" InputGesture="Enter" Command="{Binding ReassignSelectedCommand}" />
               <Separator />

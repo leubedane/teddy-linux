@@ -15,7 +15,10 @@ namespace TeddyBench.Core
         public string Hash;
         /// <summary>tonies.json entry, or a placeholder with only a title for custom tonies. Set by <see cref="TonieResolver"/>.</summary>
         public TonieTools.TonieData Info;
+        /// <summary>Tag UID. Only meaningful if <see cref="OnCard"/>; exported files get a made-up one from their path.</summary>
         public string Uid;
+        /// <summary>The file is in a Tag's slot on the SD card (not an exported file).</summary>
+        public bool OnCard;
         public uint AudioId;
 
         /// <summary>What to show before the file was analyzed (UID, or "model - name" for exported files).</summary>

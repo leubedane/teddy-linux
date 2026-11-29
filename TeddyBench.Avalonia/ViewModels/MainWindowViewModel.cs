@@ -19,6 +19,8 @@ namespace TeddyBench.Avalonia.ViewModels
     public class MainWindowServices
     {
         public TonieDatabase Database;
+        /// <summary>Personal labels by Tag UID.</summary>
+        public TonieLabels Labels;
         public TonieFileCache HeaderCache = new TonieFileCache();
         public ImageCache Images;
         public CardMonitor CardMonitor;
@@ -41,9 +43,11 @@ namespace TeddyBench.Avalonia.ViewModels
         /// <param name="updateRepository">GitHub "owner/name" checked for updates; null: upstream.</param>
         public static MainWindowServices CreateDefault(string version, string baseTag, string updateRepository = null)
         {
+            var database = new TonieDatabase();
             return new MainWindowServices
             {
-                Database = new TonieDatabase(),
+                Database = database,
+                Labels = new TonieLabels(AppPaths.TonieLabelsFile, database.GetCustomName),
                 Images = new ImageCache(),
                 CardMonitor = new CardMonitor(),
                 SettingsFile = AppPaths.SettingsFile,
@@ -439,7 +443,7 @@ namespace TeddyBench.Avalonia.ViewModels
                 {
                 }
 
-                TonieResolution res = TonieResolver.Resolve(item.Entry, header, Services.Database, live);
+                TonieResolution res = TonieResolver.Resolve(item.Entry, header, Services.Database, live, Services.Labels);
                 IImage image = GetCover(res);
 
                 if (res.Recognized || item.Text != res.DisplayText || item.ImageKey != res.ImageKey || item.ToolTip != res.ToolTip)
@@ -462,6 +466,16 @@ namespace TeddyBench.Avalonia.ViewModels
 
         private IImage GetCover(TonieResolution res)
         {
+            /* label images are small and may change any time: not cached */
+            if (res.LabelImage != null && File.Exists(res.LabelImage))
+            {
+                IImage labelImage = Covers.FromBytes(File.ReadAllBytes(res.LabelImage));
+                if (labelImage != null)
+                {
+                    return labelImage;
+                }
+            }
+
             switch (res.Kind)
             {
                 case TonieKind.Custom:

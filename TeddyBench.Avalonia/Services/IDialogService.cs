@@ -12,6 +12,33 @@ namespace TeddyBench.Avalonia.Services
         public string Message;
     }
 
+    /// <summary>What the Edit label dialog starts with.</summary>
+    public class LabelEditRequest
+    {
+        public string Uid;
+        public string Name;
+        /// <summary>Shown greyed out while the name is empty (e.g. the official title).</summary>
+        public string NamePlaceholder;
+        public string Notes;
+        /// <summary>The image shown at first (file path), or null.</summary>
+        public string ImagePath;
+        /// <summary>The Tag has a label that can be removed.</summary>
+        public bool CanRemove;
+        /// <summary>The Tag's content changed since the label was made; saving confirms it.</summary>
+        public bool ContentChanged;
+    }
+
+    /// <summary>The Edit label dialog's answer.</summary>
+    public class LabelEditResult
+    {
+        public string Name;
+        public string Notes;
+        /// <summary>The image file now chosen (may be the initial <see cref="LabelEditRequest.ImagePath"/>), or null for none.</summary>
+        public string ImagePath;
+        /// <summary>"Remove label" was pressed: everything else is ignored.</summary>
+        public bool Remove;
+    }
+
     /// <summary>A modeless "operation in progress" window (e.g. while reading a tag).</summary>
     public interface IOperationHandle
     {
@@ -37,6 +64,9 @@ namespace TeddyBench.Avalonia.Services
         Task<uint?> AskAudioId(string initialHex);
         /// <summary>Free text (e.g. a new name); null if cancelled.</summary>
         Task<string> AskText(string title, string prompt, string initial);
+
+        /// <summary>Name, image and notes of a Tag's Personal label; null if cancelled.</summary>
+        Task<LabelEditResult> EditLabel(LabelEditRequest request);
 
         /// <param name="filterName">e.g. "Firmware ELF files"; null for all files.</param>
         /// <param name="patterns">e.g. "*.elf".</param>

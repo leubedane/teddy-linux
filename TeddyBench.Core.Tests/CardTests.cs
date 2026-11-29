@@ -191,6 +191,59 @@ namespace TeddyBench.Core.Tests
         }
 
         [Fact]
+        public void Resolver_PersonalLabel_OverridesNameAndPicture_AndMarksChangedContent()
+        {
+            using (var dir = new TempDir())
+            {
+                var card = new CardContent(dir.Combine("card"));
+                Directory.CreateDirectory(card.RootDirectory);
+                card.WriteTonieFile(Uid, Fixtures.TonieFile(OfficialAudioId));
+                var entry = card.Scan().Single();
+                TonieAudio header = TonieAudio.FromFile(entry.FileName, false);
+                string hash = BitConverter.ToString(header.Header.Hash).Replace("-", "");
+                var db = DatabaseWith(dir, new TonieTools.TonieData { Model = "10000123", Title = "Sine", Pic = "https://example.invalid/sine.png", Hash = new[] { hash } });
+                var labels = new TonieLabels(dir.Combine("tonieLabels.json"), h => "legacy name");
+                labels.Set(Uid, hash, "Dino", "blue", new byte[] { 1 });
+
+                var res = TonieResolver.Resolve(entry, header, db, false, labels);
+                Assert.Equal(TonieKind.Known, res.Kind);
+                Assert.Equal("Dino", res.DisplayText);
+                Assert.Equal(labels.GetImagePath(labels.Get(Uid)), res.LabelImage);
+                Assert.False(res.ContentChanged);
+                Assert.Contains("Notes:    blue", res.ToolTip);
+
+                /* only an image: the official title stays */
+                labels.Set(Uid, hash, null, null);
+                Assert.Equal("10000123 - Sine", TonieResolver.Resolve(entry, header, db, false, labels).DisplayText);
+
+                labels.Set(Uid, "OTHER", "Dino", null);
+                res = TonieResolver.Resolve(entry, header, db, true, labels);
+                Assert.True(res.ContentChanged);
+                Assert.Equal("[live] " + TonieResolver.ContentChangedPrefix + "Dino", res.DisplayText);
+            }
+        }
+
+        [Fact]
+        public void Resolver_ExportedFiles_HaveNoTag_AndKeepTheOldNames()
+        {
+            using (var dir = new TempDir())
+            {
+                File.WriteAllBytes(dir.Combine("10000123 - 01234567 - Dino"), Fixtures.TonieFile(CustomAudioId));
+                var entry = new CardContent(dir.Path).Scan().Single();
+                Assert.False(entry.OnCard);
+                TonieAudio header = TonieAudio.FromFile(entry.FileName, false);
+                string hash = BitConverter.ToString(header.Header.Hash).Replace("-", "");
+                File.WriteAllText(dir.Combine("customTonies.json"), "{\"" + hash + "\":\"Old name\"}");
+                var db = EmptyDatabase(dir);
+                db.Load(false, null);
+                var labels = new TonieLabels(dir.Combine("tonieLabels.json"), db.GetCustomName);
+
+                Assert.Equal("Old name", TonieResolver.Resolve(entry, header, db, false, labels).DisplayText);
+                Assert.False(File.Exists(dir.Combine("tonieLabels.json")));
+            }
+        }
+
+        [Fact]
         public void SaveAudio_WritesOneOggPerChapterIntoPerTonieDirectory()
         {
             using (var dir = new TempDir())

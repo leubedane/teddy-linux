@@ -104,7 +104,7 @@ namespace TeddyBench.Avalonia.Tests
                 list.SelectedItems.Add(h.Vm.Items[0]);
                 Dispatcher.UIThread.RunJobs();
                 Assert.Same(h.Vm.Items[0], h.Vm.SelectedItems.Single());
-                Assert.True(h.Vm.RenameCommand.CanExecute(null));
+                Assert.True(h.Vm.EditLabelCommand.CanExecute(null));
 
                 /* view model -> view (e.g. tag found on the reader) */
                 h.Vm.SelectedItems.Clear();
@@ -342,6 +342,70 @@ namespace TeddyBench.Avalonia.Tests
             Screenshot(log, "dialog-log");
             log.Close();
             Assert.True(log.IsVisible == false);
+        }
+
+        [AvaloniaFact]
+        public void LabelDialog_EditsLabel_AndImagesAreScaledTo256Px()
+        {
+            using (var dir = new TempDir())
+            {
+                /* a real 500x250 picture */
+                string picture = dir.Combine("dino.png");
+                using (var bitmap = new global::Avalonia.Media.Imaging.WriteableBitmap(new global::Avalonia.PixelSize(500, 250), new global::Avalonia.Vector(96, 96),
+                    global::Avalonia.Platform.PixelFormat.Bgra8888, global::Avalonia.Platform.AlphaFormat.Premul))
+                {
+                    using (var buffer = bitmap.Lock())
+                    {
+                        var pixels = new byte[buffer.RowBytes * 250];
+                        for (int i = 0; i < pixels.Length; i += 4)
+                        {
+                            pixels[i] = 200; pixels[i + 1] = 120; pixels[i + 2] = 40; pixels[i + 3] = 255;
+                        }
+                        System.Runtime.InteropServices.Marshal.Copy(pixels, 0, buffer.Address, pixels.Length);
+                    }
+                    bitmap.Save(picture);
+                }
+
+                byte[] png = new CoverImages().ToLabelPng(picture);
+                using (var scaled = new global::Avalonia.Media.Imaging.Bitmap(new MemoryStream(png)))
+                {
+                    Assert.Equal(new global::Avalonia.PixelSize(256, 128), scaled.PixelSize);
+                }
+                File.WriteAllText(dir.Combine("notes.txt"), "hello");
+                Assert.Null(new CoverImages().ToLabelPng(dir.Combine("notes.txt")));
+
+                var dialog = new LabelDialog(new LabelEditRequest { Uid = Uid1, Name = "Dino", Notes = "blue", ImagePath = picture, CanRemove = true, ContentChanged = true });
+                dialog.Show();
+                Dispatcher.UIThread.RunJobs();
+                Screenshot(dialog, "dialog-label");
+
+                var boxes = dialog.GetVisualDescendants().OfType<TextBox>().ToList();
+                boxes[0].Text = "Dino 2";
+                Click(FindButton(dialog, "Save"));
+                Assert.Equal("Dino 2", dialog.Result.Name);
+                Assert.Equal("blue", dialog.Result.Notes);
+                Assert.Equal(picture, dialog.Result.ImagePath);
+                Assert.False(dialog.Result.Remove);
+
+                var cleared = new LabelDialog(new LabelEditRequest { Uid = Uid1, ImagePath = picture, CanRemove = true });
+                cleared.Show();
+                Dispatcher.UIThread.RunJobs();
+                Click(FindButton(cleared, "Clear"));
+                Click(FindButton(cleared, "Save"));
+                Assert.Null(cleared.Result.ImagePath);
+
+                var removed = new LabelDialog(new LabelEditRequest { Uid = Uid1, Name = "Dino", CanRemove = true });
+                removed.Show();
+                Dispatcher.UIThread.RunJobs();
+                Click(FindButton(removed, "Remove label"));
+                Assert.True(removed.Result.Remove);
+
+                var fresh = new LabelDialog(new LabelEditRequest { Uid = Uid1, NamePlaceholder = "Unnamed Teddy" });
+                fresh.Show();
+                Dispatcher.UIThread.RunJobs();
+                Assert.DoesNotContain(fresh.GetVisualDescendants().OfType<Button>(), b => (b.Content as string) == "Remove label");
+                fresh.Close();
+            }
         }
     }
 }
