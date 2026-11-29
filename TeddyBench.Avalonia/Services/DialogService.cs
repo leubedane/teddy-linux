@@ -81,6 +81,11 @@ namespace TeddyBench.Avalonia.Services
             return (await Show(new InputDialog(title, prompt, initial, s => string.IsNullOrWhiteSpace(s) ? "Please enter a name" : null))).Result;
         }
 
+        public async Task<LabelEditResult> EditLabel(LabelEditRequest request)
+        {
+            return (await Show(new LabelDialog(request))).Result;
+        }
+
         public Task<string[]> PickFiles(string title, bool allowMultiple, string filterName = null, params string[] patterns)
         {
             return PickFiles(Owner, title, allowMultiple, filterName, patterns);

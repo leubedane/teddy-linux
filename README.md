@@ -34,9 +34,10 @@ Linux integration of the GUI:
 | `TeddyBench` | net48 | Original WinForms GUI (Windows only), uses `TeddyBench.Core` |
 | `*.Tests` | net10.0 | xUnit tests, run on Linux |
 
-On Linux, TeddyBench keeps its settings, `tonies.json` and `customTonies.json` in `$XDG_CONFIG_HOME/TeddyBench`
-(default `~/.config/TeddyBench`) and downloaded images in `~/.cache/TeddyBench`. On Windows they stay in the
-current directory as before.
+On Linux, TeddyBench keeps its settings, `tonies.json` and the Personal labels of your tags (`tonieLabels.json`
+plus their images in `customImages/`) in `$XDG_CONFIG_HOME/TeddyBench` (default `~/.config/TeddyBench`) and
+downloaded images in `~/.cache/TeddyBench`. On Windows they stay in the current directory as before. Names from an
+older `customTonies.json` are taken over the first time the tag shows up; that file itself is left untouched.
 
 ### Install
 

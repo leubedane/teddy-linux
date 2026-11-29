@@ -71,6 +71,12 @@ namespace TeddyBench.Avalonia.Tests
         public IImage Unknown => null;
         public IImage Custom => null;
         public IImage FromBytes(byte[] data) => null;
+        /// <summary>Files whose content starts with "PNG" count as images and are taken as they are.</summary>
+        public byte[] ToLabelPng(string file)
+        {
+            byte[] data = File.ReadAllBytes(file);
+            return data.Length >= 3 && data[0] == 'P' && data[1] == 'N' && data[2] == 'G' ? data : null;
+        }
     }
 
     /// <summary>
@@ -87,6 +93,9 @@ namespace TeddyBench.Avalonia.Tests
         public readonly Queue<string> Texts = new Queue<string>();
         public readonly Queue<string> Folders = new Queue<string>();
         public readonly Queue<string[]> Files = new Queue<string[]>();
+        /// <summary>Answers of the Edit label dialog, given what it was opened with; none: cancel.</summary>
+        public readonly Queue<Func<LabelEditRequest, LabelEditResult>> LabelEdits = new Queue<Func<LabelEditRequest, LabelEditResult>>();
+        public LabelEditRequest LastLabelRequest;
         public ReportResult Report;
         /// <summary>Answer of the Sort tracks dialog, given the files in their initial order.</summary>
         public Func<string[], string[]> Sort = files => files;
@@ -132,6 +141,13 @@ namespace TeddyBench.Avalonia.Tests
         {
             Call("text:" + initial);
             return Task.FromResult(Texts.Count > 0 ? Texts.Dequeue() : null);
+        }
+
+        public Task<LabelEditResult> EditLabel(LabelEditRequest request)
+        {
+            Call("label:" + request.Uid);
+            LastLabelRequest = request;
+            return Task.FromResult(LabelEdits.Count > 0 ? LabelEdits.Dequeue()(request) : null);
         }
 
         public Task<string[]> PickFiles(string title, bool allowMultiple, string filterName = null, params string[] patterns)
@@ -276,6 +292,7 @@ namespace TeddyBench.Avalonia.Tests
                 StartBackgroundWork = false,
                 CanPlayAudio = () => false
             };
+            Services.Labels = new TonieLabels(Dir.Combine("data", "tonieLabels.json"), Services.Database.GetCustomName);
             Services.Database.Load(false, null);
             Vm = new MainWindowViewModel(dialogs ?? Dialogs, new ImmediateUi(), covers ?? new NullCovers(), Services);
         }

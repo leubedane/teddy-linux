@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 namespace TeddyBench.Core
 {
     /// <summary>
-    /// Locations of TeddyBench's own files (settings, tonies.json, customTonies.json, image cache).
+    /// Locations of TeddyBench's own files (settings, tonies.json, customTonies.json, tonieLabels.json, image cache).
     /// Windows: the current directory, exactly as before, so existing installations keep their files.
     /// Linux/macOS: XDG base directories ($XDG_CONFIG_HOME/TeddyBench, $XDG_CACHE_HOME/TeddyBench).
     /// </summary>
@@ -27,7 +27,10 @@ namespace TeddyBench.Core
 
         public static string SettingsFile => Path.Combine(DataDirectory, "teddyBench.cfg");
         public static string TonieJsonFile => Path.Combine(DataDirectory, "tonies.json");
+        /// <summary>Old hash -> name file, still written by the WinForms version; only read here.</summary>
         public static string CustomTonieJsonFile => Path.Combine(DataDirectory, "customTonies.json");
+        /// <summary>Personal labels by Tag UID; their images are in customImages/ next to it.</summary>
+        public static string TonieLabelsFile => Path.Combine(DataDirectory, "tonieLabels.json");
 
         /// <summary>Overrides the locations, e.g. for tests or a portable installation. null keeps the default.</summary>
         public static void Configure(string dataDirectory, string cacheDirectory = null)

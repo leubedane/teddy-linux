@@ -56,7 +56,7 @@ namespace TeddyBench.Core
 
                 if (file != null)
                 {
-                    entries.Add(new CardEntry(file.FullName));
+                    entries.Add(new CardEntry(file.FullName) { OnCard = true });
                 }
             }
 

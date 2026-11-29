@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using TeddyBench.Avalonia.Services;
 using TeddyBench.Core;
 using TonieFile;
 using Xunit;
@@ -274,7 +275,7 @@ namespace TeddyBench.Avalonia.Tests
         }
 
         [Fact]
-        public async Task Rename_StoresCustomNameAndUpdatesText()
+        public async Task EditLabel_StoresNameImageAndNotesByUid()
         {
             using (var h = new Harness())
             {
@@ -282,14 +283,174 @@ namespace TeddyBench.Avalonia.Tests
                 h.OpenCard();
                 var item = h.Vm.Items[0];
                 h.Vm.SelectedItems.Add(item);
-                h.Dialogs.Texts.Enqueue("  Bedtime songs ");
+                string picture = h.Dir.Combine("dino.png");
+                File.WriteAllText(picture, "PNG dino");
+                h.Dialogs.LabelEdits.Enqueue(r => new LabelEditResult { Name = "  Bedtime songs ", Notes = "Mia's blue dino", ImagePath = picture });
 
-                await h.Vm.RenameCommand.ExecuteAsync(null);
+                await h.Vm.EditLabelCommand.ExecuteAsync(null);
 
-                Assert.Equal("text:Unnamed Teddy", h.Dialogs.Calls.Single());
+                Assert.Equal("label:" + Uid1, h.Dialogs.Calls.Single());
+                Assert.Null(h.Dialogs.LastLabelRequest.Name);
+                Assert.Equal("Unnamed Teddy", h.Dialogs.LastLabelRequest.NamePlaceholder);
+                Assert.False(h.Dialogs.LastLabelRequest.CanRemove);
+
                 Assert.Equal("Bedtime songs", item.Text);
-                Assert.Equal("Bedtime songs", h.Services.Database.GetCustomName(item.Entry.Hash));
-                Assert.Contains("Bedtime songs", File.ReadAllText(h.Dir.Combine("data", "customTonies.json")));
+                Assert.Contains("Notes:    Mia's blue dino", item.ToolTip);
+                TonieLabel label = h.Services.Labels.Get(Uid1);
+                Assert.Equal(item.Entry.Hash, label.Hash);
+                Assert.Equal("customImages/" + Uid1 + ".png", label.Image);
+                Assert.Equal("PNG dino", File.ReadAllText(h.Dir.Combine("data", "customImages", Uid1 + ".png")));
+                Assert.Contains(Uid1, File.ReadAllText(h.Dir.Combine("data", "tonieLabels.json")));
+                Assert.False(File.Exists(h.Dir.Combine("data", "customTonies.json")), "the old file is never written");
+
+                /* opened again: everything is pre-filled, keeping the image changes nothing; then remove it */
+                h.Dialogs.LabelEdits.Enqueue(r => new LabelEditResult { Name = r.Name, Notes = r.Notes, ImagePath = r.ImagePath });
+                await h.Vm.EditLabelCommand.ExecuteAsync(null);
+                Assert.Equal("Bedtime songs", h.Dialogs.LastLabelRequest.Name);
+                Assert.Equal(h.Dir.Combine("data", "customImages", Uid1 + ".png"), h.Dialogs.LastLabelRequest.ImagePath);
+                Assert.True(h.Dialogs.LastLabelRequest.CanRemove);
+
+                h.Dialogs.LabelEdits.Enqueue(r => new LabelEditResult { Remove = true });
+                await h.Vm.EditLabelCommand.ExecuteAsync(null);
+                Assert.Null(h.Services.Labels.Get(Uid1));
+                Assert.False(File.Exists(h.Dir.Combine("data", "customImages", Uid1 + ".png")));
+                Assert.StartsWith("Unnamed Teddy", item.Text);
+            }
+        }
+
+        [Fact]
+        public async Task EditLabel_RejectsFilesThatAreNoImages()
+        {
+            using (var h = new Harness())
+            {
+                h.AddTonie(Uid1, Custom);
+                h.OpenCard();
+                h.Vm.SelectedItems.Add(h.Vm.Items[0]);
+                string notAnImage = h.Dir.Combine("notes.txt");
+                File.WriteAllText(notAnImage, "hello");
+                h.Dialogs.LabelEdits.Enqueue(r => new LabelEditResult { Name = "Dino", ImagePath = notAnImage });
+
+                await h.Vm.EditLabelCommand.ExecuteAsync(null);
+
+                Assert.Equal(new[] { "label:" + Uid1, "message:Edit label" }, h.Dialogs.Calls);
+                Assert.Null(h.Services.Labels.Get(Uid1));
+            }
+        }
+
+        [Fact]
+        public async Task NewContentOnLabelledTag_KeepsLabelAndRecordsHash()
+        {
+            using (var h = new Harness())
+            {
+                h.AddTonie(Uid1, Custom);
+                h.OpenCard();
+                h.Services.Labels.Set(Uid1, h.Vm.Items[0].Entry.Hash, "Dino", null);
+
+                h.Dialogs.Uids.Enqueue(Uid1);
+                h.Dialogs.YesNo.Enqueue(true);
+                await h.Vm.AddFilesAsync(new[] { Fixtures.Ogg });
+                h.Vm.AnalyzeOnce();
+
+                var item = h.Vm.Items.Single();
+                TonieLabel label = h.Services.Labels.Get(Uid1);
+                Assert.Equal("Dino", label.Name);
+                Assert.Equal(item.Entry.Hash, label.Hash);
+                Assert.NotNull(label.LastWritten);
+                Assert.Equal("Dino", item.Text);
+            }
+        }
+
+        [Fact]
+        public async Task ContentChangedElsewhere_IsMarked_UntilLabelIsSaved()
+        {
+            using (var h = new Harness())
+            {
+                h.AddTonie(Uid1, Custom);
+                h.Services.Labels.Set(Uid1, "0000", "Dino", null);
+                h.OpenCard();
+                var item = h.Vm.Items[0];
+                Assert.Equal(TonieResolver.ContentChangedPrefix + "Dino", item.Text);
+
+                h.Vm.SelectedItems.Add(item);
+                h.Dialogs.LabelEdits.Enqueue(r => new LabelEditResult { Name = r.Name });
+                await h.Vm.EditLabelCommand.ExecuteAsync(null);
+
+                Assert.True(h.Dialogs.LastLabelRequest.ContentChanged);
+                Assert.Equal("Dino", item.Text);
+                Assert.Equal(item.Entry.Hash, h.Services.Labels.Get(Uid1).Hash);
+            }
+        }
+
+        [Fact]
+        public async Task Reassign_MovesTheLabelToTheNewTag()
+        {
+            using (var h = new Harness())
+            {
+                h.AddTonie(Uid1, Custom);
+                h.OpenCard();
+                string picture = h.Dir.Combine("dino.png");
+                File.WriteAllText(picture, "PNG dino");
+                h.Services.Labels.Set(Uid1, h.Vm.Items[0].Entry.Hash, "Dino", null, File.ReadAllBytes(picture));
+                h.Vm.SelectedItems.Add(h.Vm.Items[0]);
+                h.Dialogs.Uids.Enqueue(Uid2);
+
+                await h.Vm.ReassignSelectedCommand.ExecuteAsync(null);
+                h.Vm.AnalyzeOnce();
+
+                Assert.Null(h.Services.Labels.Get(Uid1));
+                Assert.Equal("Dino", h.Services.Labels.Get(Uid2).Name);
+                Assert.True(File.Exists(h.Dir.Combine("data", "customImages", Uid2 + ".png")));
+                Assert.False(File.Exists(h.Dir.Combine("data", "customImages", Uid1 + ".png")));
+                Assert.Equal("Dino", h.Vm.Items.Single().Text);
+            }
+        }
+
+        [Fact]
+        public async Task SameContentOnAnotherTag_IsUnlabelled_ButCanCopyTheLabel()
+        {
+            using (var h = new Harness())
+            {
+                h.AddTonie(Uid1, Custom);
+                h.AddTonie(Uid2, Custom);
+                h.OpenCard();
+                var first = h.Vm.Items.Single(i => i.Entry.Uid == Uid1);
+                var second = h.Vm.Items.Single(i => i.Entry.Uid == Uid2);
+                string picture = h.Dir.Combine("dino.png");
+                File.WriteAllText(picture, "PNG dino");
+                h.Services.Labels.Set(Uid1, first.Entry.Hash, "Dino", "blue", File.ReadAllBytes(picture));
+                h.Vm.ResolveItem(first);
+                h.Vm.ResolveItem(second);
+                Assert.Equal("Dino", first.Text);
+                Assert.StartsWith("Unnamed Teddy", second.Text);
+
+                h.Vm.SelectedItems.Add(second);
+                h.Dialogs.YesNo.Enqueue(true);
+                h.Dialogs.LabelEdits.Enqueue(r => new LabelEditResult { Name = r.Name + " 2", Notes = r.Notes, ImagePath = r.ImagePath });
+                await h.Vm.EditLabelCommand.ExecuteAsync(null);
+
+                Assert.Equal(new[] { "yesno:Copy label", "label:" + Uid2 }, h.Dialogs.Calls);
+                Assert.Equal("Dino 2", second.Text);
+                Assert.Equal("blue", h.Services.Labels.Get(Uid2).Notes);
+                Assert.Equal("PNG dino", File.ReadAllText(h.Dir.Combine("data", "customImages", Uid2 + ".png")));
+                Assert.Equal("Dino", h.Services.Labels.Get(Uid1).Name);
+            }
+        }
+
+        [Fact]
+        public void OldCustomTonieNames_AreMigratedToTheTag_WithoutTouchingTheOldFile()
+        {
+            string hash = BitConverter.ToString(TonieAudioHash(Fixtures.TonieFile(Custom))).Replace("-", "");
+            using (var h = new Harness())
+            {
+                string legacy = "{\"" + hash + "\":\"Old name\"}";
+                File.WriteAllText(h.Dir.Combine("data", "customTonies.json"), legacy);
+                h.Services.Database.Load(false, null);
+                h.AddTonie(Uid1, Custom);
+                h.OpenCard();
+
+                Assert.Equal("Old name", h.Vm.Items.Single().Text);
+                Assert.Equal("Old name", h.Services.Labels.Get(Uid1).Name);
+                Assert.Equal(legacy, File.ReadAllText(h.Dir.Combine("data", "customTonies.json")));
             }
         }
 

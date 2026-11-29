@@ -32,3 +32,19 @@ Applying a Sort criterion replaces any manual moves.
 ## Natural order
 
 Names are compared with their numbers read as numbers, so "Folge 2" comes before "Folge 10".
+
+## Custom Tonie
+
+A Tonie the user made themselves, as opposed to an official Tonie sold by the manufacturer.
+
+_Avoid_: Teddy, self-made tonie
+
+## Personal label
+
+What the user records about a Tag: a name, an image and notes. TeddyBench keeps it, because a Tag cannot store it. It belongs to the Tag, not to the audio content: it stays when the Tag gets new content, and moves along when a Tonie is moved to another Tag. Both Custom Tonies and official Tonies can have one, and it takes precedence over the official title and picture.
+
+## Tag
+
+The RFID chip in a figure, identified by its UID. A Tag holds at most one Tonie at a time.
+
+_Avoid_: chip, card (the card is the Toniebox's SD card)
