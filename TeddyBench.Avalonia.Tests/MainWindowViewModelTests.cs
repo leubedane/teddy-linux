@@ -437,6 +437,28 @@ namespace TeddyBench.Avalonia.Tests
         }
 
         [Fact]
+        public async Task ShowLabelsFolder_OpensTheFolderOfTonieLabelsJson()
+        {
+            var shell = new FakeShell();
+            var previous = PlatformServices.Shell;
+            PlatformServices.Shell = shell;
+            try
+            {
+                using (var h = new Harness())
+                {
+                    await h.Vm.ShowLabelsFolderCommand.ExecuteAsync(null);
+
+                    Assert.Equal(new[] { "folder:" + h.Dir.Combine("data") }, shell.Opened);
+                    Assert.Empty(h.Dialogs.Calls);
+                }
+            }
+            finally
+            {
+                PlatformServices.Shell = previous;
+            }
+        }
+
+        [Fact]
         public void OldCustomTonieNames_AreMigratedToTheTag_WithoutTouchingTheOldFile()
         {
             string hash = BitConverter.ToString(TonieAudioHash(Fixtures.TonieFile(Custom))).Replace("-", "");

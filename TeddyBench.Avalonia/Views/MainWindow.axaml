@@ -37,6 +37,7 @@
       <MenuItem Header="_Options">
         <MenuItem Header="Download tonies.json on startup" ToggleType="CheckBox" IsChecked="{Binding DownloadJsonOnStartup}" />
         <MenuItem Header="Download tonies.json now" Command="{Binding DownloadJsonNowCommand}" />
+        <MenuItem Header="Show labels folder" Command="{Binding ShowLabelsFolderCommand}" />
         <MenuItem Header="Debug window" ToggleType="CheckBox" IsChecked="{Binding DebugWindow}" />
       </MenuItem>
       <MenuItem Header="_Help">
