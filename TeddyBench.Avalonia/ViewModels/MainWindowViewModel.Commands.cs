@@ -587,6 +587,22 @@ namespace TeddyBench.Avalonia.ViewModels
             PlayStopCommand.NotifyCanExecuteChanged();
         }
 
+        /// <summary>Opens the folder with tonieLabels.json and the label images, e.g. for a backup.</summary>
+        [RelayCommand]
+        private async Task ShowLabelsFolder()
+        {
+            try
+            {
+                string folder = Services.Labels.BaseDirectory;
+                Directory.CreateDirectory(folder);
+                PlatformServices.Shell.OpenFolder(folder);
+            }
+            catch (Exception ex)
+            {
+                await Dialogs.ShowMessage("Could not open the file manager: " + ex.Message, "Show labels folder", true);
+            }
+        }
+
         [RelayCommand]
         private void DownloadJsonNow()
         {

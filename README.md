@@ -38,6 +38,7 @@ On Linux, TeddyBench keeps its settings, `tonies.json` and the Personal labels o
 plus their images in `customImages/`) in `$XDG_CONFIG_HOME/TeddyBench` (default `~/.config/TeddyBench`) and
 downloaded images in `~/.cache/TeddyBench`. On Windows they stay in the current directory as before. Names from an
 older `customTonies.json` are taken over the first time the tag shows up; that file itself is left untouched.
+**Options → Show labels folder** opens the folder with your labels, e.g. to back it up.
 
 ### Install
 

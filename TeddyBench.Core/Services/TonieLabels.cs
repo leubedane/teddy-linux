@@ -61,7 +61,8 @@ namespace TeddyBench.Core
             LegacyName = legacyName ?? (hash => null);
         }
 
-        private string BaseDirectory => Path.GetDirectoryName(Path.GetFullPath(JsonFile));
+        /// <summary>The folder with tonieLabels.json and customImages/.</summary>
+        public string BaseDirectory => Path.GetDirectoryName(Path.GetFullPath(JsonFile));
 
         /// <summary>The label of a Tag, or null.</summary>
         public TonieLabel Get(string uid)
